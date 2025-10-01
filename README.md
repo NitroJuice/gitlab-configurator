@@ -31,9 +31,14 @@ poetry install
 poetry shell
 ```
 
-### CI/CD Deployment
+### CI/CD Setup (One-time)
 
-For automated deployment via GitLab CI/CD, see **[CI/CD Setup Guide](CI_CD.md)**
+For initial GitLab CI/CD setup, see **[CI/CD Setup Guide](CI_SETUP.md)**
+
+**Quick setup:**
+1. Edit `config.env` with your project IDs
+2. Add `GITLAB_TOKEN` in GitLab: Settings > CI/CD > Variables
+3. Push to master - pipeline runs automatically!
 
 ### Using pip
 
@@ -62,9 +67,103 @@ Create a personal access token with `api` scope:
 
 ## Usage
 
-### Basic Usage
+### Developer Workflow (CI/CD)
 
-Configure projects with default settings:
+The recommended way to use this tool is through the GitLab CI/CD pipeline:
+
+**1. Edit Configuration**
+
+```bash
+vi config.env
+```
+
+Update your project IDs and settings:
+```bash
+PROJECT_IDS="123 456 789"
+APPROVAL_GROUP_ID="100"
+APPROVALS_REQUIRED="2"
+APPROVAL_RULE_NAME="Code Review Group"
+```
+
+**2. Commit and Push**
+
+```bash
+git add config.env
+git commit -m "Configure projects 123, 456, 789"
+git push origin feature-branch
+```
+
+**3. Create Merge Request**
+
+Create MR to `master` branch in GitLab.
+
+**4. Pipeline Runs Automatically**
+
+After merge to master:
+- ✅ **Build** stage - Builds the package
+- ✅ **Test** stage - Runs tests + **DRY-RUN** (shows preview)
+- ⏸️ **Apply** stage - Waits for manual trigger
+
+**5. Review Dry-Run Output**
+
+Go to **CI/CD > Pipelines > test:dry-run job** to see what will change:
+
+```
+DRY RUN MODE - No changes will be applied
+
+          Planned Configuration
+┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
+┃ Setting            ┃ Value           ┃
+┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
+│ Projects           │ 123, 456, 789   │
+│ Approval Rule Name │ Code Review     │
+│ Approvals Required │ 2               │
+│ Group IDs          │ 100             │
+└────────────────────┴─────────────────┘
+
+Repository Settings:
+  • only_allow_merge_if_pipeline_succeeds: True
+  • only_allow_merge_if_all_discussions_are_resolved: True
+  • remove_source_branch_after_merge: True
+  • squash_option: always
+  • merge_method: merge
+```
+
+**6. Apply Changes (Manual)**
+
+If the dry-run looks good:
+- Go to **CI/CD > Pipelines**
+- Find the `apply:configure` job
+- Click **▶ Play** button
+- Projects are configured! ✅
+
+**Complete Example:**
+
+```bash
+# 1. Edit config
+echo 'PROJECT_IDS="100 200 300"' > config.env
+echo 'APPROVAL_GROUP_ID="50"' >> config.env
+echo 'APPROVALS_REQUIRED="2"' >> config.env
+
+# 2. Commit
+git add config.env
+git commit -m "Add approval rules to projects 100, 200, 300"
+
+# 3. Push and merge to master
+git push origin main
+
+# 4. Check dry-run in GitLab pipeline
+
+# 5. Trigger apply:configure manually
+
+# Done! Projects configured automatically.
+```
+
+### CLI Usage (Local/Manual)
+
+You can also run the tool directly from command line:
+
+**Basic Usage:**
 
 ```bash
 gitlab-configurator \
