@@ -12,7 +12,7 @@ from rich.table import Table
 from gitlab_configurator.client import GitLabClient
 from gitlab_configurator.config import Settings
 from gitlab_configurator.exceptions import GitLabConfiguratorError
-from gitlab_configurator.models import ApprovalRule, RepositorySettings
+from gitlab_configurator.models import ApprovalRule, PushRules, RepositorySettings
 
 console = Console()
 
@@ -81,6 +81,27 @@ def parse_args() -> Namespace:
     )
 
     parser.add_argument(
+        "--commit-message-regex",
+        help="Regex pattern for commit messages (push rules)",
+    )
+
+    parser.add_argument(
+        "--branch-name-regex",
+        help="Regex pattern for branch names (push rules)",
+    )
+
+    parser.add_argument(
+        "--author-email-regex",
+        help="Regex pattern for author email (push rules)",
+    )
+
+    parser.add_argument(
+        "--reject-unsigned-commits",
+        action="store_true",
+        help="Reject unsigned commits (push rules)",
+    )
+
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Preview changes without applying them",
@@ -100,6 +121,7 @@ def print_dry_run_summary(
     projects: list[int],
     repository_settings: RepositorySettings,
     approval_rule: ApprovalRule,
+    push_rules: PushRules | None = None,
 ) -> None:
     """Print dry-run summary of planned changes."""
     console.print("\n[bold yellow]DRY RUN MODE - No changes will be applied[/bold yellow]\n")
@@ -118,6 +140,11 @@ def print_dry_run_summary(
     console.print("\n[bold]Repository Settings:[/bold]")
     for key, value in repository_settings.to_api_dict().items():
         console.print(f"  • {key}: [green]{value}[/green]")
+
+    if push_rules:
+        console.print("\n[bold]Push Rules:[/bold]")
+        for key, value in push_rules.to_api_dict().items():
+            console.print(f"  • {key}: [green]{value}[/green]")
 
     console.print()
 
@@ -151,8 +178,25 @@ def main() -> None:
             group_ids=[args.group_id],
         )
 
+        # Build push rules if any are provided
+        push_rules = None
+        if any(
+            [
+                args.commit_message_regex,
+                args.branch_name_regex,
+                args.author_email_regex,
+                args.reject_unsigned_commits,
+            ]
+        ):
+            push_rules = PushRules(
+                commit_message_regex=args.commit_message_regex,
+                branch_name_regex=args.branch_name_regex,
+                author_email_regex=args.author_email_regex,
+                reject_unsigned_commits=args.reject_unsigned_commits,
+            )
+
         if args.dry_run:
-            print_dry_run_summary(args.projects, repository_settings, approval_rule)
+            print_dry_run_summary(args.projects, repository_settings, approval_rule, push_rules)
             return
 
         client = GitLabClient(settings)
@@ -169,7 +213,7 @@ def main() -> None:
 
             for project_id in args.projects:
                 progress.update(task, description=f"Configuring project {project_id}...")
-                client.configure_project(project_id, repository_settings, approval_rule)
+                client.configure_project(project_id, repository_settings, approval_rule, push_rules)
                 progress.advance(task)
 
         console.print(

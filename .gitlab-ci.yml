@@ -70,26 +70,50 @@ test:types:
     - echo "Type checking..."
     - poetry run mypy src/
 
-test:dry-run:
+test:dry-run-frontend:
   extends: .python_base
   stage: test
   script:
     - echo "========================================"
-    - echo "DRY-RUN: Preview of planned changes"
+    - echo "DRY-RUN: Frontend Projects Preview"
     - echo "========================================"
     - |
       poetry run gitlab-configurator \
-        --projects ${PROJECT_IDS} \
-        --group-id ${APPROVAL_GROUP_ID} \
-        --approvals-required ${APPROVALS_REQUIRED} \
-        --rule-name "${APPROVAL_RULE_NAME}" \
+        --projects ${FRONTEND_PROJECT_IDS} \
+        --group-id ${FRONTEND_APPROVAL_GROUP_ID} \
+        --approvals-required ${FRONTEND_APPROVALS_REQUIRED} \
+        --rule-name "${FRONTEND_APPROVAL_RULE_NAME}" \
         --gitlab-url ${GITLAB_URL} \
         --token ${GITLAB_TOKEN} \
+        --commit-message-regex "${COMMIT_MESSAGE_REGEX}" \
+        --branch-name-regex "${BRANCH_NAME_REGEX}" \
+        --author-email-regex "${AUTHOR_EMAIL_REGEX}" \
         --dry-run \
         --verbose
+  only:
+    - master
+    - main
+
+test:dry-run-backend:
+  extends: .python_base
+  stage: test
+  script:
     - echo "========================================"
-    - echo "Review the output above before running 'apply' job"
+    - echo "DRY-RUN: Backend Projects Preview"
     - echo "========================================"
+    - |
+      poetry run gitlab-configurator \
+        --projects ${BACKEND_PROJECT_IDS} \
+        --group-id ${BACKEND_APPROVAL_GROUP_ID} \
+        --approvals-required ${BACKEND_APPROVALS_REQUIRED} \
+        --rule-name "${BACKEND_APPROVAL_RULE_NAME}" \
+        --gitlab-url ${GITLAB_URL} \
+        --token ${GITLAB_TOKEN} \
+        --commit-message-regex "${COMMIT_MESSAGE_REGEX}" \
+        --branch-name-regex "${BRANCH_NAME_REGEX}" \
+        --author-email-regex "${AUTHOR_EMAIL_REGEX}" \
+        --dry-run \
+        --verbose
   only:
     - master
     - main
@@ -98,24 +122,55 @@ test:dry-run:
 # APPLY STAGE - Actually configure the projects (MANUAL)
 # ============================================================================
 
-apply:configure:
+apply:frontend:
   extends: .python_base
   stage: apply
   script:
     - echo "========================================"
-    - echo "APPLYING configuration to GitLab projects"
+    - echo "APPLYING configuration to FRONTEND projects"
     - echo "========================================"
     - |
       poetry run gitlab-configurator \
-        --projects ${PROJECT_IDS} \
-        --group-id ${APPROVAL_GROUP_ID} \
-        --approvals-required ${APPROVALS_REQUIRED} \
-        --rule-name "${APPROVAL_RULE_NAME}" \
+        --projects ${FRONTEND_PROJECT_IDS} \
+        --group-id ${FRONTEND_APPROVAL_GROUP_ID} \
+        --approvals-required ${FRONTEND_APPROVALS_REQUIRED} \
+        --rule-name "${FRONTEND_APPROVAL_RULE_NAME}" \
         --gitlab-url ${GITLAB_URL} \
         --token ${GITLAB_TOKEN} \
+        --commit-message-regex "${COMMIT_MESSAGE_REGEX}" \
+        --branch-name-regex "${BRANCH_NAME_REGEX}" \
+        --author-email-regex "${AUTHOR_EMAIL_REGEX}" \
         --verbose
     - echo "========================================"
-    - echo "Configuration applied successfully!"
+    - echo "Frontend projects configured successfully!"
+    - echo "========================================"
+  only:
+    - master
+    - main
+  when: manual
+  allow_failure: false
+
+apply:backend:
+  extends: .python_base
+  stage: apply
+  script:
+    - echo "========================================"
+    - echo "APPLYING configuration to BACKEND projects"
+    - echo "========================================"
+    - |
+      poetry run gitlab-configurator \
+        --projects ${BACKEND_PROJECT_IDS} \
+        --group-id ${BACKEND_APPROVAL_GROUP_ID} \
+        --approvals-required ${BACKEND_APPROVALS_REQUIRED} \
+        --rule-name "${BACKEND_APPROVAL_RULE_NAME}" \
+        --gitlab-url ${GITLAB_URL} \
+        --token ${GITLAB_TOKEN} \
+        --commit-message-regex "${COMMIT_MESSAGE_REGEX}" \
+        --branch-name-regex "${BRANCH_NAME_REGEX}" \
+        --author-email-regex "${AUTHOR_EMAIL_REGEX}" \
+        --verbose
+    - echo "========================================"
+    - echo "Backend projects configured successfully!"
     - echo "========================================"
   only:
     - master

@@ -1,113 +1,130 @@
-# CI/CD Setup - Quick Guide
+# CI/CD Setup Guide
 
-## How It Works
+## 🎯 How It Works
 
 ```
-Push to master → Build → Tests + DRY-RUN (shows preview) → MANUAL: Apply configuration
+Push to master → Build → Tests + DRY-RUN → Manual: Apply Frontend → Manual: Apply Backend
 ```
 
 The pipeline:
 1. **Builds** the tool
 2. **Tests** code quality
-3. **Dry-run** shows what will change (automatic)
-4. **Apply** actually configures projects (manual trigger required)
+3. **Dry-run** shows preview for frontend AND backend (separate jobs)
+4. **Apply** - manually trigger frontend or backend configuration
 
-## Setup (2 steps!)
+## ⚡ Quick Setup
 
 ### 1. Configure Projects
 
-Edit `config.env` with your settings:
+Edit `config.env`:
 
 ```bash
 vi config.env
 ```
 
+**Frontend projects:**
 ```bash
-# Your project IDs (space-separated)
-PROJECT_IDS="123 456 789"
-
-# Your approval group ID
-APPROVAL_GROUP_ID="100"
-
-# Number of approvals needed
-APPROVALS_REQUIRED="2"
-
-# Rule name
-APPROVAL_RULE_NAME="Code Review Group"
-
-# GitLab URL
-GITLAB_URL="https://gitlab.com"
+FRONTEND_PROJECT_IDS="123 456"           # Your frontend project IDs
+FRONTEND_APPROVAL_GROUP_ID="100"         # Frontend reviewers group
+FRONTEND_APPROVALS_REQUIRED="2"
+FRONTEND_APPROVAL_RULE_NAME="Frontend Code Review"
 ```
 
-**Finding IDs:**
-
+**Backend projects:**
 ```bash
-# Project ID - from GitLab UI
-Project > Settings > General > Project ID: 12345
-
-# Group ID - from GitLab UI
-Group > Settings > General > Group ID: 789
+BACKEND_PROJECT_IDS="789 1011"           # Your backend project IDs
+BACKEND_APPROVAL_GROUP_ID="200"          # Backend reviewers group
+BACKEND_APPROVALS_REQUIRED="2"
+BACKEND_APPROVAL_RULE_NAME="Backend Code Review"
 ```
 
-### 2. Add Token in GitLab
+**Push rules (applied to ALL projects):**
+```bash
+# Commit message format (conventional commits)
+COMMIT_MESSAGE_REGEX="^(feat|fix|docs|style|refactor|test|chore)(\(.+\))?: .{3,}"
 
-**Settings > CI/CD > Variables** → Add variable:
+# Branch naming
+BRANCH_NAME_REGEX="^(main|develop|master|feature/.+|bugfix/.+|hotfix/.+)$"
+
+# Author email validation
+AUTHOR_EMAIL_REGEX=".+@.+\..+"
+
+# Reject unsigned commits
+REJECT_UNSIGNED_COMMITS="false"
+```
+
+### 2. Add GitLab Token
+
+**Settings > CI/CD > Variables** → Add:
 
 - **Key**: `GITLAB_TOKEN`
-- **Value**: `glpat-xxxxxxxxxxxxx` (your token)
-- **Flags**: ✅ Protect variable, ✅ Mask variable
+- **Value**: `glpat-xxxxx` (your token)
+- **Flags**: ✅ Protect, ✅ Mask
 
 **Create token:**
 1. GitLab > User Settings > Access Tokens
 2. Name: "CI/CD Configurator"
 3. Scope: `api` ✓
-4. Role: Maintainer on projects
-5. Create token
+4. Role: Maintainer on target projects
 
-## Usage
+### 3. Push to Master
 
-### Automatic Preview (Dry-Run)
-
-On every merge to master, the pipeline automatically runs a **dry-run** in the test stage:
-
-```
-✓ Shows what will be configured
-✗ Does NOT apply any changes
+```bash
+git add config.env .gitlab-ci.yml
+git commit -m "Configure GitLab projects"
+git push origin main
 ```
 
-View the dry-run output in: **CI/CD > Pipelines > test:dry-run job**
+## 🚀 Usage
 
-### Manual Apply
+### Automatic Dry-Run (Test Stage)
 
-After reviewing the dry-run:
+On merge to master, pipeline automatically shows **2 preview jobs**:
 
-1. Go to: **CI/CD > Pipelines**
-2. Click on the pipeline
-3. Find `apply:configure` job
-4. Click **▶ Play**
-5. Configuration is applied!
+**1. test:dry-run-frontend** - Preview for frontend projects
+**2. test:dry-run-backend** - Preview for backend projects
 
-## Pipeline Stages
+Both run automatically and show what will be configured.
 
+### Manual Apply (Apply Stage)
+
+After reviewing dry-runs, manually trigger:
+
+**For Frontend:**
+1. CI/CD > Pipelines > Latest pipeline
+2. Find `apply:frontend` job
+3. Click **▶ Play**
+
+**For Backend:**
+1. CI/CD > Pipelines > Latest pipeline
+2. Find `apply:backend` job
+3. Click **▶ Play**
+
+You can apply frontend and backend **separately** or **both**!
+
+## 📋 Finding IDs
+
+**Project ID:**
+```bash
+# GitLab UI: Project > Settings > General > Project ID: 12345
+
+# API:
+curl --header "PRIVATE-TOKEN: token" \
+     "https://gitlab.com/api/v4/projects?search=myproject"
 ```
-┌──────────┐
-│  BUILD   │  Builds the package
-└──────────┘
-     ↓
-┌──────────┐
-│  TEST    │  • Unit tests
-│          │  • Lint & type check
-│          │  • DRY-RUN (preview) ← Shows what will change
-└──────────┘
-     ↓
-┌──────────┐
-│  APPLY   │  MANUAL: Apply configuration to projects
-└──────────┘
+
+**Group ID:**
+```bash
+# GitLab UI: Group > Settings > General > Group ID: 789
+
+# API:
+curl --header "PRIVATE-TOKEN: token" \
+     "https://gitlab.com/api/v4/groups?search=reviewers"
 ```
 
-## What Gets Configured
+## 🔧 What Gets Configured
 
-**Repository Settings:**
+**Repository Settings (all projects):**
 - ✅ Require pipeline success before merge
 - ✅ Require all discussions resolved
 - ✅ Remove source branch after merge
@@ -115,82 +132,144 @@ After reviewing the dry-run:
 - ✅ Use merge commits
 
 **Approval Rules:**
-- Creates/updates approval rule
-- Assigns approval group
-- Sets required approval count
+- Frontend projects → Frontend review group
+- Backend projects → Backend review group
+- Custom approval count per type
 
-## Example Workflow
+**Push Rules (all projects):**
+- ✅ Commit message validation (conventional commits)
+- ✅ Branch name validation
+- ✅ Author email validation
+- ✅ Optional: Reject unsigned commits
+
+## 📊 Pipeline Visualization
+
+```
+Push to master
+    ↓
+┌─────────────────┐
+│     BUILD       │  Build package
+└─────────────────┘
+    ↓
+┌─────────────────┐
+│     TEST        │
+│  • Unit tests   │
+│  • Lint         │
+│  • Type check   │
+│  • Dry-run FE   │  ← Preview frontend changes
+│  • Dry-run BE   │  ← Preview backend changes
+└─────────────────┘
+    ↓
+┌─────────────────┐
+│ APPLY (MANUAL)  │
+│  • Frontend     │  ← Click to apply
+│  • Backend      │  ← Click to apply
+└─────────────────┘
+```
+
+## 🎨 Example config.env
 
 ```bash
-# 1. Edit configuration
-vi config.env
+# Frontend
+FRONTEND_PROJECT_IDS="10 20 30"
+FRONTEND_APPROVAL_GROUP_ID="100"
+FRONTEND_APPROVALS_REQUIRED="1"
+FRONTEND_APPROVAL_RULE_NAME="UI/UX Review"
 
-# 2. Commit and push
+# Backend
+BACKEND_PROJECT_IDS="40 50 60"
+BACKEND_APPROVAL_GROUP_ID="200"
+BACKEND_APPROVALS_REQUIRED="2"
+BACKEND_APPROVAL_RULE_NAME="Backend Review"
+
+# Push Rules
+COMMIT_MESSAGE_REGEX="^(feat|fix|docs): .+"
+BRANCH_NAME_REGEX="^(main|feature/.+|bugfix/.+)$"
+AUTHOR_EMAIL_REGEX=".+@company\.com$"
+REJECT_UNSIGNED_COMMITS="false"
+
+# GitLab
+GITLAB_URL="https://gitlab.com"
+```
+
+## 💡 Push Rules Examples
+
+**Conventional Commits:**
+```bash
+COMMIT_MESSAGE_REGEX="^(feat|fix|docs|style|refactor|test|chore)(\(.+\))?: .{3,}"
+
+# Accepts:
+# ✓ feat: add new feature
+# ✓ fix(auth): resolve login issue
+# ✓ docs: update README
+# ✗ random commit  (rejected)
+```
+
+**Branch Naming:**
+```bash
+BRANCH_NAME_REGEX="^(main|develop|feature/.+|bugfix/.+)$"
+
+# Accepts:
+# ✓ feature/user-auth
+# ✓ bugfix/fix-login
+# ✓ main
+# ✗ random-branch  (rejected)
+```
+
+**Email Validation:**
+```bash
+AUTHOR_EMAIL_REGEX=".+@company\.com$"
+
+# Accepts:
+# ✓ developer@company.com
+# ✗ personal@gmail.com  (rejected)
+```
+
+## 🐛 Troubleshooting
+
+**"GITLAB_TOKEN not set"**
+→ Add in Settings > CI/CD > Variables
+
+**"Project not found"**
+→ Check project ID is correct and token has access
+
+**"403 Forbidden on push_rules"**
+→ Push rules require GitLab Premium/Ultimate tier
+
+**Dry-run jobs not showing**
+→ Jobs only run on `master`/`main` branch
+
+## 📝 Workflow Example
+
+```bash
+# Day 1: Configure frontend
+vi config.env  # Add frontend projects
 git add config.env
-git commit -m "Configure projects 123, 456, 789"
-git push origin master
+git commit -m "Configure frontend projects"
+git push origin main
 
-# 3. Pipeline runs automatically
-# View: CI/CD > Pipelines
+# Check pipeline → Review dry-run → Apply frontend
 
-# 4. Check dry-run output
-# Click: test:dry-run job
+# Day 2: Add backend
+vi config.env  # Add backend projects
+git add config.env
+git commit -m "Configure backend projects"
+git push origin main
 
-# 5. If looks good, apply changes
-# Click: apply:configure > Play ▶
+# Check pipeline → Review dry-runs → Apply backend
+
+# Done! Both frontend and backend configured with different groups!
 ```
 
-## Troubleshooting
+## 🎯 Benefits
 
-### "GITLAB_TOKEN not set"
-
-Add in GitLab: **Settings > CI/CD > Variables**
-
-### "Project not found"
-
-Verify project ID and token has access:
-```bash
-curl --header "PRIVATE-TOKEN: $TOKEN" \
-     "https://gitlab.com/api/v4/projects/123"
-```
-
-### Manual job not visible
-
-`apply:configure` only appears on `master`/`main` branch
-
-### 403 Forbidden
-
-Token needs:
-- `api` scope
-- Maintainer role on target projects
-
-## Tips
-
-- ✅ **Always review dry-run** before applying
-- ✅ **Test with 1-2 projects first**
-- ✅ **Commit config.env** (no secrets!)
-- ✅ **Never commit token** (use CI/CD variables)
+- ✅ **Separate approval groups** for frontend/backend
+- ✅ **Different approval counts** per project type
+- ✅ **Push rules** enforce commit standards
+- ✅ **Dry-run preview** before applying
+- ✅ **Selective apply** - frontend or backend or both
+- ✅ **All in config file** - easy to review and change
 
 ---
 
-**Quick Example:**
-
-```bash
-# Configure
-echo 'PROJECT_IDS="100 200"' > config.env
-echo 'APPROVAL_GROUP_ID="50"' >> config.env
-echo 'APPROVALS_REQUIRED="2"' >> config.env
-echo 'APPROVAL_RULE_NAME="Code Review"' >> config.env
-echo 'GITLAB_URL="https://gitlab.com"' >> config.env
-
-# Push
-git add config.env .gitlab-ci.yml
-git commit -m "Configure projects"
-git push origin master
-
-# Add GITLAB_TOKEN in GitLab UI
-
-# Watch pipeline, review dry-run, click apply!
-```
-
-Done! 🎉
+**Built for teams that need different review processes for different project types!** 🚀

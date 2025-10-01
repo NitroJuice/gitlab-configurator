@@ -16,6 +16,8 @@ from gitlab_configurator.exceptions import (
 from gitlab_configurator.models import (
     ApprovalRule,
     ApprovalRuleResponse,
+    PushRules,
+    PushRulesResponse,
     RepositorySettings,
 )
 
@@ -231,20 +233,100 @@ class GitLabClient:
                 f"Failed to upsert approval rule '{rule.name}' for project {project_id}: {e}"
             ) from e
 
+    def get_push_rules(self, project_id: int) -> PushRulesResponse | None:
+        """Get push rules for a project.
+
+        Args:
+            project_id: GitLab project ID
+
+        Returns:
+            Push rules or None if not configured
+        """
+        try:
+            response = self._request("GET", f"projects/{project_id}/push_rules")
+            return PushRulesResponse(**response.json())
+        except GitLabAPIError as e:
+            if e.status_code == 404:
+                return None
+            raise
+
+    def create_push_rules(self, project_id: int, push_rules: PushRules) -> PushRulesResponse:
+        """Create push rules for a project.
+
+        Args:
+            project_id: GitLab project ID
+            push_rules: Push rules to create
+
+        Returns:
+            Created push rules
+        """
+        logger.info(f"Creating push rules for project {project_id}")
+        response = self._request(
+            "POST",
+            f"projects/{project_id}/push_rules",
+            json=push_rules.to_api_dict(),
+        )
+        logger.info(f"Successfully created push rules for project {project_id}")
+        return PushRulesResponse(**response.json())
+
+    def update_push_rules(
+        self,
+        project_id: int,
+        push_rule_id: int,
+        push_rules: PushRules,
+    ) -> PushRulesResponse:
+        """Update existing push rules.
+
+        Args:
+            project_id: GitLab project ID
+            push_rule_id: Push rule ID
+            push_rules: Updated push rules
+
+        Returns:
+            Updated push rules
+        """
+        logger.info(f"Updating push rules for project {project_id}")
+        response = self._request(
+            "PUT",
+            f"projects/{project_id}/push_rules/{push_rule_id}",
+            json=push_rules.to_api_dict(),
+        )
+        logger.info(f"Successfully updated push rules for project {project_id}")
+        return PushRulesResponse(**response.json())
+
+    def upsert_push_rules(self, project_id: int, push_rules: PushRules) -> PushRulesResponse:
+        """Create or update push rules (upsert).
+
+        Args:
+            project_id: GitLab project ID
+            push_rules: Push rules to create or update
+
+        Returns:
+            Created or updated push rules
+        """
+        existing_rules = self.get_push_rules(project_id)
+        if existing_rules:
+            return self.update_push_rules(project_id, existing_rules.id, push_rules)
+        return self.create_push_rules(project_id, push_rules)
+
     def configure_project(
         self,
         project_id: int,
         repository_settings: RepositorySettings,
         approval_rule: ApprovalRule,
+        push_rules: PushRules | None = None,
     ) -> None:
-        """Configure project with repository settings and approval rule.
+        """Configure project with repository settings, approval rule, and push rules.
 
         Args:
             project_id: GitLab project ID
             repository_settings: Repository settings to apply
             approval_rule: Approval rule to create or update
+            push_rules: Push rules to apply (optional)
         """
         logger.info(f"Configuring project {project_id}")
         self.update_repository_settings(project_id, repository_settings)
         self.upsert_approval_rule(project_id, approval_rule)
+        if push_rules:
+            self.upsert_push_rules(project_id, push_rules)
         logger.info(f"Successfully configured project {project_id}")

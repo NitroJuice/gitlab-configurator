@@ -9,7 +9,9 @@ Professional utility for bulk-configuring GitLab projects with repository settin
 ## Features
 
 - 🚀 **Bulk Configuration**: Configure multiple GitLab projects in one command
+- 🎯 **Frontend/Backend Separation**: Different approval groups for frontend and backend projects
 - 🔒 **Type-Safe**: Full type hints and Pydantic models for data validation
+- 📋 **Push Rules**: Enforce commit messages, branch names, and author email patterns
 - 🎨 **Rich CLI**: Beautiful terminal output with progress indicators
 - 🔄 **Retry Logic**: Automatic retries for transient API failures
 - 📝 **Comprehensive Logging**: Detailed logging with configurable verbosity
@@ -77,12 +79,32 @@ The recommended way to use this tool is through the GitLab CI/CD pipeline:
 vi config.env
 ```
 
-Update your project IDs and settings:
+Configure **frontend projects** (with frontend reviewers):
 ```bash
-PROJECT_IDS="123 456 789"
-APPROVAL_GROUP_ID="100"
-APPROVALS_REQUIRED="2"
-APPROVAL_RULE_NAME="Code Review Group"
+FRONTEND_PROJECT_IDS="123 456"
+FRONTEND_APPROVAL_GROUP_ID="100"         # Frontend reviewers group
+FRONTEND_APPROVALS_REQUIRED="2"
+FRONTEND_APPROVAL_RULE_NAME="Frontend Code Review"
+```
+
+Configure **backend projects** (with backend reviewers):
+```bash
+BACKEND_PROJECT_IDS="789 1011"
+BACKEND_APPROVAL_GROUP_ID="200"          # Backend reviewers group
+BACKEND_APPROVALS_REQUIRED="2"
+BACKEND_APPROVAL_RULE_NAME="Backend Code Review"
+```
+
+Configure **push rules** (applied to all projects):
+```bash
+# Enforce conventional commits
+COMMIT_MESSAGE_REGEX="^(feat|fix|docs|style|refactor|test|chore)(\(.+\))?: .{3,}"
+
+# Enforce branch naming
+BRANCH_NAME_REGEX="^(main|develop|feature/.+|bugfix/.+|hotfix/.+)$"
+
+# Validate author email
+AUTHOR_EMAIL_REGEX=".+@.+\..+"
 ```
 
 **2. Commit and Push**
@@ -101,12 +123,14 @@ Create MR to `master` branch in GitLab.
 
 After merge to master:
 - ✅ **Build** stage - Builds the package
-- ✅ **Test** stage - Runs tests + **DRY-RUN** (shows preview)
-- ⏸️ **Apply** stage - Waits for manual trigger
+- ✅ **Test** stage - Runs tests + **DRY-RUN** for both frontend and backend
+- ⏸️ **Apply** stage - Manual triggers for frontend and backend separately
 
 **5. Review Dry-Run Output**
 
-Go to **CI/CD > Pipelines > test:dry-run job** to see what will change:
+Check **TWO separate jobs** to see what will change:
+- **CI/CD > Pipelines > test:dry-run-frontend** - Frontend projects preview
+- **CI/CD > Pipelines > test:dry-run-backend** - Backend projects preview
 
 ```
 DRY RUN MODE - No changes will be applied
@@ -131,32 +155,41 @@ Repository Settings:
 
 **6. Apply Changes (Manual)**
 
-If the dry-run looks good:
-- Go to **CI/CD > Pipelines**
-- Find the `apply:configure` job
-- Click **▶ Play** button
-- Projects are configured! ✅
+Apply to frontend, backend, or both:
+
+- **Frontend**: Click **▶ Play** on `apply:frontend` job
+- **Backend**: Click **▶ Play** on `apply:backend` job
+
+You can apply them **separately** or **both**!
 
 **Complete Example:**
 
 ```bash
 # 1. Edit config
-echo 'PROJECT_IDS="100 200 300"' > config.env
-echo 'APPROVAL_GROUP_ID="50"' >> config.env
-echo 'APPROVALS_REQUIRED="2"' >> config.env
+vi config.env
+# Add:
+# FRONTEND_PROJECT_IDS="100 200"
+# FRONTEND_APPROVAL_GROUP_ID="10"
+# BACKEND_PROJECT_IDS="300 400"
+# BACKEND_APPROVAL_GROUP_ID="20"
+# COMMIT_MESSAGE_REGEX="^(feat|fix): .+"
 
 # 2. Commit
 git add config.env
-git commit -m "Add approval rules to projects 100, 200, 300"
+git commit -m "Configure frontend and backend projects"
 
 # 3. Push and merge to master
 git push origin main
 
-# 4. Check dry-run in GitLab pipeline
+# 4. Check dry-runs in GitLab pipeline:
+#    - test:dry-run-frontend (shows frontend changes)
+#    - test:dry-run-backend (shows backend changes)
 
-# 5. Trigger apply:configure manually
+# 5. Apply (choose one or both):
+#    - Click apply:frontend (for frontend projects)
+#    - Click apply:backend (for backend projects)
 
-# Done! Projects configured automatically.
+# Done! Projects configured with different approval groups!
 ```
 
 ### CLI Usage (Local/Manual)
