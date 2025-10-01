@@ -1,0 +1,124 @@
+stages:
+  - build
+  - test
+  - apply
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  POETRY_VERSION: "1.8.3"
+  POETRY_HOME: "$CI_PROJECT_DIR/.poetry"
+  POETRY_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pypoetry"
+  POETRY_VIRTUALENVS_IN_PROJECT: "true"
+
+.cache_template: &cache_template
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}
+    paths:
+      - .cache/pip
+      - .cache/pypoetry
+      - .venv
+
+.python_base:
+  image: python:3.11-slim
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq curl git
+    - curl -sSL https://install.python-poetry.org | python3 - --version ${POETRY_VERSION}
+    - export PATH="$POETRY_HOME/bin:$PATH"
+    - poetry install --no-interaction --no-ansi
+    # Load configuration
+    - source config.env
+  <<: *cache_template
+
+# ============================================================================
+# BUILD STAGE
+# ============================================================================
+
+build:
+  extends: .python_base
+  stage: build
+  script:
+    - echo "Building package..."
+    - poetry build
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 1 week
+
+# ============================================================================
+# TEST STAGE - Includes code quality and DRY-RUN preview
+# ============================================================================
+
+test:unit:
+  extends: .python_base
+  stage: test
+  script:
+    - echo "Running unit tests..."
+    - poetry run pytest -v --cov=gitlab_configurator --cov-report=term
+  coverage: '/^TOTAL.+?(\d+\%)$/'
+
+test:lint:
+  extends: .python_base
+  stage: test
+  script:
+    - echo "Running linter..."
+    - poetry run ruff check .
+
+test:types:
+  extends: .python_base
+  stage: test
+  script:
+    - echo "Type checking..."
+    - poetry run mypy src/
+
+test:dry-run:
+  extends: .python_base
+  stage: test
+  script:
+    - echo "========================================"
+    - echo "DRY-RUN: Preview of planned changes"
+    - echo "========================================"
+    - |
+      poetry run gitlab-configurator \
+        --projects ${PROJECT_IDS} \
+        --group-id ${APPROVAL_GROUP_ID} \
+        --approvals-required ${APPROVALS_REQUIRED} \
+        --rule-name "${APPROVAL_RULE_NAME}" \
+        --gitlab-url ${GITLAB_URL} \
+        --token ${GITLAB_TOKEN} \
+        --dry-run \
+        --verbose
+    - echo "========================================"
+    - echo "Review the output above before running 'apply' job"
+    - echo "========================================"
+  only:
+    - master
+    - main
+
+# ============================================================================
+# APPLY STAGE - Actually configure the projects (MANUAL)
+# ============================================================================
+
+apply:configure:
+  extends: .python_base
+  stage: apply
+  script:
+    - echo "========================================"
+    - echo "APPLYING configuration to GitLab projects"
+    - echo "========================================"
+    - |
+      poetry run gitlab-configurator \
+        --projects ${PROJECT_IDS} \
+        --group-id ${APPROVAL_GROUP_ID} \
+        --approvals-required ${APPROVALS_REQUIRED} \
+        --rule-name "${APPROVAL_RULE_NAME}" \
+        --gitlab-url ${GITLAB_URL} \
+        --token ${GITLAB_TOKEN} \
+        --verbose
+    - echo "========================================"
+    - echo "Configuration applied successfully!"
+    - echo "========================================"
+  only:
+    - master
+    - main
+  when: manual
+  allow_failure: false
